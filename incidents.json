@@ -1,0 +1,7 @@
+[
+  {"start":"2026-12-03","end":"2026-12-09","what":"Fee multiplier spike: evidence transactions cost far more than many miners' balances","source":"Issue reports #2844 and #3070 (over 600x on Dec 7)","url":"https://github.com/flop-labs/network/issues/3070"},
+  {"start":"2026-12-12","end":"2026-12-13","what":"Fee multiplier back to about 86x on runtime 1014049","source":"Issue report #3571","url":"https://github.com/flop-labs/network/issues/3571"},
+  {"start":"2026-12-18","end":"2026-12-20","what":"Public RPC hung 30+ minutes at a time","source":"One miner's logs, not yet confirmed network-wide","url":null},
+  {"start":"2026-12-19","end":"2026-12-19","what":"miner-worker nonce holes made signer lanes fail in waves (about 40 minutes)","source":"Issue report #4062","url":"https://github.com/flop-labs/network/issues/4062"},
+  {"start":"2026-12-20","end":"2026-12-22","what":"Fee multiplier stuck at the 100x cap","source":"Issue reports #4089 and #4272","url":"https://github.com/flop-labs/network/issues/4089"}
+]

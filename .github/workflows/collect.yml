@@ -1,0 +1,52 @@
+name: collect-and-publish
+on:
+  schedule:
+    - cron: '23,53 * * * *'
+  workflow_dispatch:
+    inputs:
+      force_profiles:
+        description: 'Re-read every miner profile now'
+        required: false
+        default: '0'
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Start from the data the page serves now
+        run: |
+          mkdir -p data
+          base="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data"
+          curl -fsSL "$base/lookup.json" -o data/lookup.json || rm -f data/lookup.json
+          curl -fsSL "$base/network-history.csv" -o data/network-history.csv || rm -f data/network-history.csv
+      - name: Collect
+        env:
+          FORCE_PROFILES: ${{ github.event.inputs.force_profiles || '0' }}
+        run: node collect.mjs
+      - name: Build site
+        run: |
+          mkdir -p _site/data
+          cp site/index.html _site/
+          cp data/lookup.json data/models.json data/network-history.csv _site/data/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4

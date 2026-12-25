@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FLOP miner lookup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Spectral:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0e18);--ink:light-dark(#14110f,#ecebf2);--muted:light-dark(#5d5b66,#a3a2b3);--line:light-dark(#e3e2ea,#262838);--panel:light-dark(#f6f6fa,#151726);--acc:light-dark(#1d2bd8,#8f99ff);--bad:light-dark(#c2321f,#ff8a76);--band:light-dark(#ececf3,#22243a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1100px;margin:0 auto;padding:28px 18px 60px}
+h1{font:500 clamp(32px,5vw,48px)/1.05 Spectral,Georgia,serif;margin:0 0 6px}
+h2{font:600 18px/1.3 Inter,sans-serif;margin:0 0 4px}
+.note{font-size:13px;color:var(--muted);margin:4px 0 0}
+form{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 6px}
+input{flex:1 1 320px;font:16px Inter,sans-serif;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);min-height:44px}
+input:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button{font:600 16px Inter,sans-serif;padding:0 20px;min-height:44px;border:0;border-radius:10px;background:var(--acc);color:#fff;cursor:pointer}
+.chips{display:flex;flex-wrap:wrap;gap:8px;font-size:13px;color:var(--muted)}
+.chips button{background:var(--panel);color:var(--ink);border:1px solid var(--line);font:500 13px Inter;min-height:32px;padding:0 10px}
+.card{border:1px solid var(--line);border-radius:12px;padding:20px;margin-top:18px;background:var(--bg)}
+.lead{font:500 clamp(20px,2.6vw,26px)/1.3 Spectral,Georgia,serif;margin:0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:16px}
+.stat{background:var(--panel);border-radius:10px;padding:12px 14px}
+.stat p{margin:0;font-size:13px;color:var(--muted)}
+.stat b{display:block;font:500 28px/1.2 Spectral,Georgia,serif;font-variant-numeric:tabular-nums;margin-top:4px}
+.bad{color:var(--bad)}
+.chart{position:relative;margin-top:14px}
+.chart svg{display:block;width:100%}
+.chart text{font:12px Inter,sans-serif;fill:var(--muted)}
+.tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--line);box-shadow:0 4px 16px rgba(0,0,0,.15);border-radius:8px;padding:6px 10px;font-size:13px;white-space:nowrap;display:none}
+.legend{display:flex;flex-wrap:wrap;gap:16px;font-size:13px;color:var(--muted);margin-top:8px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.scroll{overflow-x:auto;margin-top:12px}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--muted);font-weight:500;font-size:13px}
+td.n,th.n{text-align:right}
+tr.you td{background:color-mix(in srgb,var(--acc) 10%,transparent);font-weight:600}
+.bars{display:grid;gap:8px;margin-top:12px}
+.bar{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) minmax(0,12em);gap:10px;align-items:center;font-size:14px}
+.track{height:14px;background:var(--band);border-radius:4px;overflow:hidden}
+.fill{height:100%;background:var(--acc);border-radius:4px}
+.bar span:last-child{color:var(--muted);font-size:13px}
+a{color:var(--acc)}
+.empty{color:var(--muted)}
+@media(max-width:600px){table{font-size:13px}.bar{grid-template-columns:minmax(0,8em) minmax(0,1fr);}.bar span:last-child{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<main>
+  <h1>FLOP miner lookup</h1>
+  <p class="note">Unofficial and read-only. It shows public chain and indexer data, and never asks you to connect a wallet. Type a miner's SS58 address, or the first 8 characters of it.</p>
+  <form id="f">
+    <label for="q" class="note" style="flex-basis:100%;margin:0">Miner address</label>
+    <input id="q" autocomplete="off" spellcheck="false" placeholder="5…">
+    <button type="submit">Look up</button>
+  </form>
+  <p class="note" id="stamp">Loading data…</p>
+  <p class="note" id="cov"></p>
+
+  <div id="out"></div>
+
+  <section class="card" id="about">
+    <h2>How this works</h2>
+    <p class="note">An hourly job reads Flop's public session-offer indexer, FLOPScan miner profiles (once a day) and the chain's fee multiplier. Rank and peers cover miners with a live offer when the job ran, so a miner that is offline doesn't count. GPUs are what each miner declared. Sessions are the recent ones FLOPScan lists, not always the full history. Incident windows come from public issue reports and one miner's logs, and are not an official record. Ranks compare all live miners, miners offering the same model (the one this miner served most), and miners on the same GPU, or on cards with similar memory when fewer than 5 share it. For calibration, fees and earnings, see the same miner on <a href="https://flopnode.com/testnet">flopnode.com</a>. For a health check of a miner right now, use <a href="https://flop-miner-doctor.vercel.app/">flop-miner-doctor</a>.</p>
+    <p class="note">Unofficial, not affiliated with Flop Labs. Open source under the MIT license: <a href="https://github.com/pavlovicmilan/flop-lookup">github.com/pavlovicmilan/flop-lookup</a>.</p>
+  </section>
+</main>
+
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const fmt = (n) => n == null ? '—' : Number(n).toLocaleString('en-US');
+  const pct = (x) => x == null ? '—' : Math.round(x * 100) + '%';
+  const short = (a) => a ? a.slice(0, 8) + '…' : '';
+  let D = null;
+
+  const gpuName = (g) => g ? g.replace(/NVIDIA |GeForce /g, '') : null;
+  const rate = (m) => (m.st ?? 0) + (m.to ?? 0) > 0 ? m.st / (m.st + m.to) : null;
+  const median = (xs) => { const a = xs.filter((x) => x != null).sort((p, q) => p - q); if (!a.length) return null; const k = a.length >> 1; return a.length % 2 ? a[k] : (a[k - 1] + a[k]) / 2; };
+  const modelName = (h) => (D.models && D.models[h]) || (h ? h.slice(0, 10) + '…' : 'unknown');
+  const ago = (ms) => { if (!ms) return 'not recently'; const min = (Date.parse(D.generatedAt) - ms) / 60000; if (min < 90) return Math.max(0, Math.round(min)) + ' min'; if (min < 48 * 60) return Math.round(min / 60) + ' h'; return Math.round(min / 1440) + ' d'; };
+  const day = (t) => new Date(t * 1000).toISOString().slice(0, 10);
+  const inInc = (t) => D.incidents.find((w) => day(t) >= w.start && day(t) <= w.end);
+
+  function find(q) {
+    q = q.trim();
+    if (!q) return null;
+    return D.miners.find((m) => m.a === q) || D.miners.find((m) => m.a.startsWith(q)) || null;
+  }
+
+  function peers(me) {
+    const live = D.miners.filter((m) => m.live);
+    const g = gpuName(me.g);
+    let group = g ? live.filter((m) => gpuName(m.g) === g) : [];
+    let label = g ? g : null, closest = false;
+    if (group.length < 5 && me.gm) {
+      group = live.filter((m) => m.gm && Math.abs(m.gm - me.gm) / me.gm <= 0.25);
+      label = `cards with ${Math.round(me.gm * 0.75 / 1024)}–${Math.round(me.gm * 1.25 / 1024)} GB`;
+      closest = true;
+    }
+    if (!group.some((m) => m.a === me.a)) group.push(me);
+    group.sort((a, b) => (b.st ?? 0) - (a.st ?? 0));
+    return {group, label, closest};
+  }
+
+  function render(me) {
+    const out = $('out');
+    if (!me) { out.innerHTML = '<section class="card"><p class="empty">No miner with that address is in this snapshot. It may have had no live offer and no profile when the data was read.</p></section>'; return; }
+    location.hash = me.a;
+    if (me.st == null && me.sess && me.sess.length) { me.st = me.sess.filter((s) => s[1] === 'S').length; me.to = me.sess.filter((s) => s[1] === 'T').length; me.fromProfile = true; }
+    const live = D.miners.filter((m) => m.live);
+    const sess = (me.sess || []).slice().sort((a, b) => a[0] - b[0]);
+    const S = sess.filter((s) => s[1] === 'S').length, T = sess.filter((s) => s[1] === 'T').length;
+    const Tin = sess.filter((s) => s[1] === 'T' && inInc(s[0])).length;
+    const paid = sess.reduce((t, s) => t + (s[2] || 0), 0);
+    const rankAll = me.live ? live.filter((m) => (m.st ?? 0) > (me.st ?? 0)).length + 1 : null;
+    const P = peers(me);
+    const rankG = P.group.findIndex((m) => m.a === me.a) + 1;
+    const cnt = {}; for (const s of me.sess || []) if (s[3]) cnt[s[3]] = (cnt[s[3]] || 0) + 1;
+    const primary = (me.m || []).slice().sort((a, b) => (cnt[b] || 0) - (cnt[a] || 0))[0] || null;
+    const sameModel = primary ? live.filter((m) => (m.m || []).includes(primary)) : [];
+    const rankM = me.live && primary ? sameModel.filter((m) => (m.st ?? 0) > (me.st ?? 0)).length + 1 : null;
+    const models = [...new Set(me.m || [])].map(modelName).join(', ') || 'no live offer';
+    const r = rate(me);
+    const medG = median(P.group.map(rate));
+
+    // model mix among peers
+    const mix = {};
+    for (const m of P.group) for (const h of new Set(m.m || [])) { (mix[h] ||= []).push(m); }
+    const mixRows = Object.entries(mix).map(([h, ms]) => ({h, n: ms.length, st: median(ms.map((x) => x.st)), r: median(ms.map(rate))})).sort((a, b) => b.n - a.n);
+    const maxN = Math.max(1, ...mixRows.map((x) => x.n));
+
+    const top = P.group.slice(0, 10);
+    if (!top.some((m) => m.a === me.a)) top.push(me);
+
+    const incRows = D.incidents.map((w) => {
+      const n = sess.filter((s) => s[1] === 'T' && day(s[0]) >= w.start && day(s[0]) <= w.end).length;
+      return `<tr><td>${esc(w.start)} to ${esc(w.end)}</td><td>${esc(w.what)}</td><td class="n">${n}</td><td>${w.url && /^https:\/\//.test(w.url) ? `<a href="${esc(w.url)}">${esc(w.source)}</a>` : esc(w.source)}</td></tr>`;
+    }).join('');
+
+    out.innerHTML = `
+    <section class="card">
+      <p class="lead">${esc(short(me.a))} on ${esc(gpuName(me.g) || 'an undeclared GPU')} runs ${esc(models)}. It settled ${S} of its last ${sess.length} listed sessions, and ${Tin} of its ${T} timeouts fell inside known incident windows.</p>
+      <div class="stats">
+        <div class="stat"><p>Settled (${me.fromProfile ? 'listed sessions' : 'indexer count'})</p><b>${fmt(me.st)}</b></div>
+        <div class="stat"><p>Timed out (${me.fromProfile ? 'listed sessions' : 'indexer count'})</p><b class="${r != null && medG != null && r < medG ? 'bad' : ''}">${fmt(me.to)}</b></div>
+        <div class="stat"><p>Settle rate (peer median ${pct(medG)})</p><b>${pct(r)}</b></div>
+        <div class="stat"><p>Rank, all live miners</p><b>${rankAll ? fmt(rankAll) + ' / ' + fmt(live.length) : 'no live offer'}</b>${rankAll ? '' : '<p>Ranked once the miner has a live offer</p>'}</div>
+        <div class="stat"><p>Rank on ${esc(primary ? modelName(primary) : 'its model')}</p><b>${rankM ? fmt(rankM) + ' / ' + fmt(sameModel.length) : '—'}</b></div>
+        <div class="stat"><p>Rank on ${esc(P.label || 'the same GPU')}</p><b>${fmt(rankG)} / ${fmt(P.group.length)}</b></div>
+        <div class="stat"><p>Paid for listed sessions (FLOP)</p><b>${paid.toFixed(3)}</b></div>
+      </div>
+      <p class="note">Worker ${esc(me.v || 'not reported')} · last paid ${esc(ago(me.lp))} before the data was read · <a href="https://flopnode.com/testnet/miners/${encodeURIComponent(me.a)}">this miner on flopnode</a> · <a href="https://testnet.flopscan.io/mining/${encodeURIComponent(me.a)}">on FLOPScan</a></p>
+    </section>
+
+    <section class="card">
+      <h2>Sessions against incident windows</h2>
+      <div class="chart" id="tl"><div class="tip" id="tip"></div></div>
+      <div class="legend"><span><i class="dot" style="background:var(--acc)"></i>Settled</span><span><i class="dot" style="background:var(--bad)"></i>Timed out</span><span><i class="dot" style="background:var(--band);border-radius:2px"></i>Incident window</span></div>
+      <div class="scroll"><table><thead><tr><th>Window</th><th>What happened</th><th class="n">This miner's timeouts</th><th>Source</th></tr></thead><tbody>${incRows}</tbody></table></div>
+    </section>
+
+    <section class="card">
+      <h2>What miners on ${esc(P.label || 'the same GPU')} run</h2>
+      <p class="note">${P.closest ? 'Fewer than 5 live miners declare this exact GPU, so this compares cards with similar memory. ' : ''}${fmt(P.group.length)} live miners. Median settled sessions and settle rate per model.</p>
+      <div class="bars">${mixRows.map((x) => `<div class="bar"><span>${esc(modelName(x.h))}</span><div class="track"><div class="fill" style="width:${100 * x.n / maxN}%"></div></div><span>${x.n} miners · median ${fmt(x.st)} settled · ${pct(x.r)}</span></div>`).join('')}</div>
+      <div class="scroll"><table><thead><tr><th class="n">Rank</th><th>Miner</th><th>Model</th><th class="n">Settled</th><th class="n">Timed out</th><th class="n">Settle rate</th><th>Last paid</th><th>Worker</th></tr></thead><tbody>
+      ${top.map((m) => `<tr class="${m.a === me.a ? 'you' : ''}"><td class="n">${P.group.indexOf(m) + 1}</td><td>${esc(short(m.a))}</td><td>${esc([...new Set(m.m || [])].map(modelName).join(', '))}</td><td class="n">${fmt(m.st)}</td><td class="n">${fmt(m.to)}</td><td class="n">${pct(rate(m))}</td><td>${esc(ago(m.lp))}</td><td>${esc(m.v || '—')}</td></tr>`).join('')}
+      </tbody></table></div>
+    </section>`;
+    drawTimeline(sess);
+  }
+
+  function drawTimeline(sess) {
+    const box = $('tl'), tip = $('tip');
+    const NS = 'http://www.w3.org/2000/svg';
+    const W = Math.max(300, box.clientWidth), H = 150, L = 78, R = 12, top = 10, B = 26;
+    const t0 = Math.min(Date.parse('2026-12-01'), ...sess.map((s) => s[0] * 1000)), t1 = Date.parse(D.generatedAt);
+    const x = (ms) => L + (ms - t0) / (t1 - t0) * (W - L - R);
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H);
+    svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'Timeline of this miner\'s listed sessions, settled and timed out, with incident windows shaded');
+    const el = (n, a) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); svg.append(e); return e; };
+    for (const w of D.incidents) {
+      const a = x(Date.parse(w.start)), b = x(Date.parse(w.end) + 864e5);
+      el('rect', {x: a, y: top, width: Math.max(2, b - a), height: H - top - B, fill: 'var(--band)'});
+    }
+    const lanes = {S: 45, T: 95};
+    el('text', {x: 4, y: lanes.S + 4}).textContent = 'Settled';
+    el('text', {x: 4, y: lanes.T + 4}).textContent = 'Timed out';
+    el('line', {x1: L, x2: W - R, y1: H - B, y2: H - B, stroke: 'var(--line)'});
+    const ticks = W < 500 ? 4 : 7;
+    for (let i = 0; i <= ticks; i++) {
+      const ms = t0 + (t1 - t0) * i / ticks;
+      const t = el('text', {x: x(ms), y: H - 8, 'text-anchor': i === 0 ? 'start' : i === ticks ? 'end' : 'middle'});
+      t.textContent = new Date(ms).toLocaleDateString('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC'});
+    }
+    for (const s of sess) {
+      const lane = lanes[s[1]] ?? 70;
+      const c = el('circle', {cx: x(s[0] * 1000), cy: lane, r: 6, fill: s[1] === 'S' ? 'var(--acc)' : s[1] === 'T' ? 'var(--bad)' : 'var(--muted)', 'fill-opacity': .85, stroke: 'var(--bg)', 'stroke-width': 1.5});
+      c.addEventListener('pointerenter', (ev) => {
+        const d = new Date(s[0] * 1000).toISOString().slice(0, 16).replace('T', ' ');
+        tip.textContent = `${d} UTC: ${s[1] === 'S' ? 'settled, paid ' + s[2] + ' FLOP' : s[1] === 'T' ? 'timed out' : s[1]}`;
+        tip.style.display = 'block';
+        const bx = box.getBoundingClientRect(), tw = tip.offsetWidth;
+        tip.style.left = Math.min(Math.max(0, ev.clientX - bx.left - tw / 2), bx.width - tw) + 'px';
+        tip.style.top = (ev.clientY - bx.top - 40) + 'px';
+      });
+      c.addEventListener('pointerleave', () => { tip.style.display = 'none'; });
+    }
+    box.append(svg);
+  }
+
+  $('f').addEventListener('submit', (e) => { e.preventDefault(); if (D) render(find($('q').value)); });
+
+  fetch('data/lookup.json').then((r) => r.json()).then((d) => {
+    D = d;
+    const live = d.miners.filter((m) => m.live).length;
+    const c = d.coverage, share = c.offersTotal ? Math.round(100 * c.offersFetched / c.offersTotal) : null;
+    $('stamp').textContent = `Data read ${new Date(d.generatedAt).toUTCString().replace(' GMT', ' UTC')}: ${live.toLocaleString('en-US')} miners with a live offer, ${c.minersWithProfiles.toLocaleString('en-US')} profiles. Fee multiplier ${d.feeMultiplier == null ? 'not read' : d.feeMultiplier.toFixed(2) + 'x'}.`;
+    $('cov').textContent = `The public indexer returned ${c.offersFetched.toLocaleString('en-US')} of ${c.offersTotal.toLocaleString('en-US')} open offers${share == null ? '' : ' (' + share + '%)'}, so a miner whose offers were left out can show as offline, and ranks are within the miners it returned. Ranks count settled sessions.`;
+    const h = location.hash.slice(1);
+    if (h) { $('q').value = h; render(find(h)); }
+  }).catch(() => { $('stamp').textContent = 'The data file could not load.'; });
+}
+</script>
+</body>
+</html>

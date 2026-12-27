@@ -29,6 +29,10 @@ It uses no keys, signs nothing, never asks for a wallet and has no server.
 - Incident windows come from public issues, miners' own reports on GitHub and one miner's logs. They are not an official record.
 - It doesn't explain dispatch decisions and doesn't recommend a model.
 
+## Tips from other miners
+
+The page lists worker changes that lastbubble2035, snoodoodles and vinson-leow shared on flop-labs/network#2952, credited to each. They are those miners' own local changes, not approved by Flop.
+
 ## Related tools
 
 - [flop-miner-doctor](https://github.com/necoweb3/flop-miner-doctor): health checks for a miner right now.

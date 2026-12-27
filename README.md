@@ -11,7 +11,7 @@ Page: https://pavlovicmilan.github.io/flop-lookup/
 
 ## How it works
 
-A GitHub Actions job runs twice an hour. It reads only public data:
+A GitHub Actions job is scheduled twice an hour, though GitHub usually runs it every few hours. It reads only public data:
 
 - live session offers and each miner's reliability counts from the public session-offer indexer,
 - each miner's declared GPU, worker version and recent sessions from FLOPScan (re-read about once a day),
@@ -26,7 +26,7 @@ It uses no keys, signs nothing, never asks for a wallet and has no server.
 
 - The indexer returns only part of the open offers (about 45%), so ranks are within the miners it returned, and a miner can show as offline when it isn't.
 - Sessions are the recent ones FLOPScan lists, not the full history.
-- Incident windows come from public issues and one miner's logs. They are not an official record.
+- Incident windows come from public issues, miners' own reports on GitHub and one miner's logs. They are not an official record.
 - It doesn't explain dispatch decisions and doesn't recommend a model.
 
 ## Related tools

@@ -244,7 +244,7 @@ code{font-size:13px}
     $('stamp').textContent = `Data read ${new Date(d.generatedAt).toUTCString().replace(' GMT', ' UTC')}: ${live.toLocaleString('en-US')} miners with a live offer, ${c.minersWithProfiles.toLocaleString('en-US')} profiles. Fee multiplier ${d.feeMultiplier == null ? 'not read' : d.feeMultiplier.toFixed(2) + 'x'}.`;
     $('cov').textContent = `The public indexer returned ${c.offersFetched.toLocaleString('en-US')} of ${c.offersTotal.toLocaleString('en-US')} open offers${share == null ? '' : ' (' + share + '%)'}, so a miner whose offers were left out can show as offline, and ranks are within the miners it returned. Ranks count settled sessions.`;
     const h = location.hash.slice(1);
-    if (h) { $('q').value = h; render(find(h)); }
+    if (/^5[1-9A-HJ-NP-Za-km-z]{7,}$/.test(h)) { $('q').value = h; render(find(h)); }
   }).catch(() => { $('stamp').textContent = 'The data file could not load.'; });
 }
 </script>

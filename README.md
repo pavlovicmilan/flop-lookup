@@ -31,7 +31,7 @@ It uses no keys, signs nothing, never asks for a wallet and has no server.
 
 ## Tips from other miners
 
-The page lists worker changes that lastbubble2035, snoodoodles and vinson-leow shared on flop-labs/network#2952, credited to each. They are those miners' own local changes, not approved by Flop.
+The page lists worker changes that lastbubble2035, snoodoodles and vinson-leow shared on flop-labs/network#2952, and one from this repo's owner, credited to each. They are those miners' own local changes, not approved by Flop.
 
 ## Related tools
 

@@ -84,7 +84,7 @@ code{font-size:13px}
 
   <section class="card" id="about">
     <h2>How this works</h2>
-    <p class="note">A job several times a day reads Flop's public session-offer indexer, FLOPScan miner profiles (once a day) and the chain's fee multiplier. Rank and peers cover miners with a live offer when the job ran, so a miner that is offline doesn't count. GPUs are what each miner declared. Sessions are the recent ones FLOPScan lists, not always the full history. Incident windows come from public issue reports, miners' own reports on GitHub and one miner's logs, and are not an official record. Ranks compare all live miners, miners offering the same model (the one this miner served most), and miners on the same GPU, or on cards with similar memory when fewer than 5 share it. For calibration, fees and earnings, see the same miner on <a href="https://flopnode.com/testnet">flopnode.com</a>. For a health check of a miner right now, use <a href="https://flop-miner-doctor.vercel.app/">flop-miner-doctor</a>.</p>
+    <p class="note">When you look up a miner, the page reads its current offers and session counts live from Flop's public session-offer indexer. Everything else comes from a job that GitHub runs several times a day, which reads that indexer, FLOPScan miner profiles and the chain's fee multiplier. Rank and peers cover miners with a live offer when the job ran, so a miner that is offline doesn't count. GPUs are what each miner declared. Sessions are the recent ones FLOPScan lists, not always the full history. Incident windows come from public issue reports, miners' own reports on GitHub and one miner's logs, and are not an official record. Ranks compare all live miners, miners offering the same model (the one this miner served most), and miners on the same GPU, or on cards with similar memory when fewer than 5 share it. For calibration, fees and earnings, see the same miner on <a href="https://flopnode.com/testnet">flopnode.com</a>. For a health check of a miner right now, use <a href="https://flop-miner-doctor.vercel.app/">flop-miner-doctor</a>.</p>
     <p class="note">Unofficial, not affiliated with Flop Labs. Open source under the MIT license: <a href="https://github.com/pavlovicmilan/flop-lookup">github.com/pavlovicmilan/flop-lookup</a>.</p>
   </section>
 </main>
@@ -102,7 +102,8 @@ code{font-size:13px}
   const rate = (m) => (m.st ?? 0) + (m.to ?? 0) > 0 ? m.st / (m.st + m.to) : null;
   const median = (xs) => { const a = xs.filter((x) => x != null).sort((p, q) => p - q); if (!a.length) return null; const k = a.length >> 1; return a.length % 2 ? a[k] : (a[k - 1] + a[k]) / 2; };
   const modelName = (h) => (D.models && D.models[h]) || (h ? h.slice(0, 10) + '…' : 'unknown');
-  const ago = (ms) => { if (!ms) return 'not recently'; const min = (Date.parse(D.generatedAt) - ms) / 60000; if (min < 90) return Math.max(0, Math.round(min)) + ' min'; if (min < 48 * 60) return Math.round(min / 60) + ' h'; return Math.round(min / 1440) + ' d'; };
+  const INDEXER = 'https://mailbox.testnet.flop.network';
+  const ago = (ms, from) => { if (!ms) return 'not recently'; const min = ((from || Date.parse(D.generatedAt)) - ms) / 60000; if (min < 90) return Math.max(0, Math.round(min)) + ' min'; if (min < 48 * 60) return Math.round(min / 60) + ' h'; return Math.round(min / 1440) + ' d'; };
   const day = (t) => new Date(t * 1000).toISOString().slice(0, 10);
   const inInc = (t) => D.incidents.find((w) => day(t) >= w.start && day(t) <= w.end);
 
@@ -110,6 +111,36 @@ code{font-size:13px}
     q = q.trim();
     if (!q) return null;
     return D.miners.find((m) => m.a === q) || D.miners.find((m) => m.a.startsWith(q)) || null;
+  }
+
+  // Current offers and session counts for one miner, straight from the public indexer.
+  async function live(a) {
+    const r = await fetch(`${INDEXER}/api/session-offers?miner=${encodeURIComponent(a)}&limit=100`, {signal: AbortSignal.timeout(15000)});
+    if (!r.ok) throw new Error(r.status);
+    const rows = ((await r.json()).data || []).filter((x) => x.offer && x.offer.miner === a);
+    const max = (k) => Math.max(...rows.map((x) => x.onChainFacts?.reliability?.[k] || 0));
+    return {n: rows.length, m: [...new Set(rows.map((x) => x.offer.modelHash))], st: rows.length ? max('settledCount') : null, to: rows.length ? max('timeoutCount') : null,
+      lp: rows.reduce((t, x) => Math.max(t, x.onChainFacts?.recentPaidSettlementAt || 0), 0) || null, at: Date.now()};
+  }
+
+  let asked = 0;
+  async function lookup(q) {
+    const mine = ++asked;
+    q = q.trim();
+    const me = find(q);
+    render(me);
+    const a = me ? me.a : /^5[1-9A-HJ-NP-Za-km-z]{46,47}$/.test(q) ? q : null;
+    if (!a) return;
+    let x = null;
+    try { x = await live(a); } catch {}
+    if (mine !== asked) return;
+    if (!x) { if (me) { me.liveFailed = true; render(me); } return; }
+    if (!me && !x.n) return;
+    const m = me || {a, sess: []};
+    if (!me) D.miners.push(m);
+    m.live = x.n > 0; m.liveAt = x.at; m.liveFailed = false;
+    if (x.n) Object.assign(m, {m: x.m, st: x.st, to: x.to, lp: x.lp || m.lp, fromProfile: false});
+    render(m);
   }
 
   function peers(me) {
@@ -174,7 +205,8 @@ code{font-size:13px}
         <div class="stat"><p>Rank on ${esc(P.label || 'the same GPU')}</p><b>${fmt(rankG)} / ${fmt(P.group.length)}</b></div>
         <div class="stat"><p>Paid for listed sessions (FLOP)</p><b>${paid.toFixed(3)}</b></div>
       </div>
-      <p class="note">Worker ${esc(me.v || 'not reported')} · last paid ${esc(ago(me.lp))} before the data was read · <a href="https://flopnode.com/testnet/miners/${encodeURIComponent(me.a)}">this miner on flopnode</a> · <a href="https://testnet.flopscan.io/mining/${encodeURIComponent(me.a)}">on FLOPScan</a></p>
+      <p class="note">${me.liveAt ? `Model, offers and counts read live at ${esc(new Date(me.liveAt).toUTCString().slice(17, 22))} UTC. ` : me.liveFailed ? 'The live read failed, so this is the last snapshot. ' : 'Reading live data… '}GPU, worker and sessions are from ${esc(D.profilesAt ? new Date(D.profilesAt).toUTCString().slice(5, 22) + ' UTC' : 'the last snapshot')}.</p>
+      <p class="note">Worker ${esc(me.v || 'not reported')} · last paid: ${esc(ago(me.lp, me.liveAt))}${me.lp ? ' ago' : ''} · <a href="https://flopnode.com/testnet/miners/${encodeURIComponent(me.a)}">this miner on flopnode</a> · <a href="https://testnet.flopscan.io/mining/${encodeURIComponent(me.a)}">on FLOPScan</a></p>
     </section>
 
     <section class="card">
@@ -235,16 +267,17 @@ code{font-size:13px}
     box.append(svg);
   }
 
-  $('f').addEventListener('submit', (e) => { e.preventDefault(); if (D) render(find($('q').value)); });
+  $('f').addEventListener('submit', (e) => { e.preventDefault(); if (D) lookup($('q').value); });
 
   fetch('data/lookup.json').then((r) => r.json()).then((d) => {
     D = d;
     const live = d.miners.filter((m) => m.live).length;
     const c = d.coverage, share = c.offersTotal ? Math.round(100 * c.offersFetched / c.offersTotal) : null;
-    $('stamp').textContent = `Data read ${new Date(d.generatedAt).toUTCString().replace(' GMT', ' UTC')}: ${live.toLocaleString('en-US')} miners with a live offer, ${c.minersWithProfiles.toLocaleString('en-US')} profiles. Fee multiplier ${d.feeMultiplier == null ? 'not read' : d.feeMultiplier.toFixed(2) + 'x'}.`;
-    $('cov').textContent = `The public indexer returned ${c.offersFetched.toLocaleString('en-US')} of ${c.offersTotal.toLocaleString('en-US')} open offers${share == null ? '' : ' (' + share + '%)'}, so a miner whose offers were left out can show as offline, and ranks are within the miners it returned. Ranks count settled sessions.`;
+    const ageH = (Date.now() - Date.parse(d.generatedAt)) / 36e5;
+    $('stamp').textContent = `Snapshot from ${new Date(d.generatedAt).toUTCString().replace(' GMT', ' UTC')}: ${live.toLocaleString('en-US')} miners with a live offer, ${c.minersWithProfiles.toLocaleString('en-US')} profiles. Fee multiplier ${d.feeMultiplier == null ? 'not read' : d.feeMultiplier.toFixed(2) + 'x'}.${ageH >= 3 ? ` This snapshot is ${Math.round(ageH)} hours old, because GitHub hasn't run the job since.` : ''} The miner you look up is also read live.`;
+    $('cov').textContent = `The public indexer returned ${c.offersFetched.toLocaleString('en-US')} of ${c.offersTotal.toLocaleString('en-US')} open offers${share == null ? '' : ' (' + share + '%)'}, so ranks are within the miners it returned. Ranks count settled sessions.`;
     const h = location.hash.slice(1);
-    if (/^5[1-9A-HJ-NP-Za-km-z]{7,}$/.test(h)) { $('q').value = h; render(find(h)); }
+    if (/^5[1-9A-HJ-NP-Za-km-z]{7,}$/.test(h)) { $('q').value = h; lookup(h); }
   }).catch(() => { $('stamp').textContent = 'The data file could not load.'; });
 }
 </script>

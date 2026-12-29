@@ -8,7 +8,8 @@ const INDEXER = 'https://mailbox.testnet.flop.network';
 const SCAN = 'https://testnet.flopscan.io';
 const GATEWAY = 'https://gateway.testnet.flop.network';
 const RPC = 'https://testnet.flop.network';
-const PROFILE_MAX_AGE_H = Number(process.env.PROFILE_MAX_AGE_H || 20);
+const RELEASES = 'https://flop.network/releases.json';
+const PROFILE_MAX_AGE_H = Number(process.env.PROFILE_MAX_AGE_H || 2);
 const CONCURRENCY = 6;
 
 fs.mkdirSync('data', {recursive: true});
@@ -58,10 +59,16 @@ try {
   }
   status.gateway = true;
 } catch (e) { log('gateway failed', e.message); }
+// The gateway lists only models it serves right now. Flop's release list names the rest.
+try {
+  const r = await getJSON(RELEASES);
+  for (const [h, x] of Object.entries(r.models || {})) if (x?.name && !models[h]) models[h] = x.name.split('/').pop();
+} catch (e) { log('release list failed', e.message); }
 
 // 2. Offers: every live offer, paged; then per model to catch any cap
 const offers = new Map(); // miner -> record
-let offersTotal = null, offersFetched = 0;
+let offersTotal = null;
+const seenOffers = new Set(); // signatures, so an offer read twice counts once
 function addOffer(x) {
   const o = x.offer; if (!o?.miner) return;
   const r = x.onChainFacts?.reliability || {};
@@ -74,16 +81,19 @@ function addOffer(x) {
   const lp = x.onChainFacts?.recentPaidSettlementAt;
   if (lp && (!rec.lp || lp > rec.lp)) rec.lp = lp;
   offers.set(o.miner, rec);
-  offersFetched++;
+  seenOffers.add(x.minerSignature || `${o.miner}:${o.nonce}`);
 }
 async function pageOffers(q) {
   let total = null;
-  for (let off = 0; off < 50000; off += 500) {
-    const j = await getJSON(`${INDEXER}/api/session-offers?${q}limit=500&offset=${off}`);
+  // The indexer caps a page at 100 whatever limit asks for, so step by what it returned.
+  for (let off = 0; off < 50000;) {
+    const j = await getJSON(`${INDEXER}/api/session-offers?${q}limit=100&offset=${off}`, 5);
+    const rows = j.data || [];
     total = j.pagination?.total ?? total;
-    (j.data || []).forEach(addOffer);
-    if (!j.pagination?.hasMore || !(j.data || []).length) break;
-    await sleep(200);
+    rows.forEach(addOffer);
+    if (!j.pagination?.hasMore || !rows.length) break;
+    off += rows.length;
+    await sleep(100);
   }
   return total;
 }
@@ -92,9 +102,9 @@ try {
   for (const h of Object.keys(models)) { try { await pageOffers(`model=${h}&`); } catch (e) { log('model page failed', h); } }
   status.indexer = true;
 } catch (e) { log('indexer failed', e.message); }
-log('offers', offersFetched, 'miners', offers.size, 'total', offersTotal);
+log('offers', seenOffers.size, 'miners', offers.size, 'total', offersTotal);
 
-// 3. Profiles from FLOPScan (GPU, worker, sessions). Daily; reuse otherwise.
+// 3. Profiles from FLOPScan (GPU, worker, sessions). Re-read when older than PROFILE_MAX_AGE_H.
 let prev = {};
 try { prev = JSON.parse(fs.readFileSync('data/lookup.json', 'utf8')); } catch {}
 const prevProfiles = new Map((prev.miners || []).map((m) => [m.a, m]));
@@ -128,8 +138,11 @@ if (crawl) {
   });
   res.forEach((p) => p && profiles.set(p.a, p));
   status.flopscan = profiles.size > 0;
-  if (profiles.size) profilesAt = new Date().toISOString();
-  log('profiles ok', profiles.size);
+  const fresh = profiles.size;
+  // A read that failed keeps that miner's previous profile.
+  for (const [a, m] of prevProfiles) if (!profiles.has(a)) profiles.set(a, m);
+  if (fresh) profilesAt = new Date().toISOString();
+  log('profiles ok', fresh, 'kept from before', profiles.size - fresh);
 } else {
   for (const [a, m] of prevProfiles) profiles.set(a, m);
   status.flopscan = null; // not checked this run
@@ -165,7 +178,7 @@ if (!fs.existsSync(hf)) fs.writeFileSync(hf, 'at,fee_multiplier,indexer_ok,flops
 fs.appendFileSync(hf, histLine + '\n');
 
 const out = {generatedAt: now, profilesAt, status, feeMultiplier,
-  coverage: {offersTotal, offersFetched, minersWithOffers: offers.size, minersWithProfiles: [...profiles.keys()].length},
+  coverage: {offersTotal, offersFetched: offersTotal == null ? seenOffers.size : Math.min(seenOffers.size, offersTotal), minersWithOffers: offers.size, minersWithProfiles: [...profiles.keys()].length},
   models, incidents: JSON.parse(fs.readFileSync('incidents.json', 'utf8')), miners};
 fs.writeFileSync('data/lookup.json', JSON.stringify(out));
 fs.writeFileSync('data/models.json', JSON.stringify(modelInfo, null, 1));
